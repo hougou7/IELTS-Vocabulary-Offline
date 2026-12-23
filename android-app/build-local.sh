@@ -19,7 +19,7 @@ html=pathlib.Path('../index.html').read_text().replace('assets/', '').replace('<
 (out/'assets/index.html').write_text(html)
 PY
 aapt2 compile --dir "$src/res" -o "$out/resources.zip"
-aapt2 link -I "$jar" --manifest "$out/AndroidManifest.xml" --min-sdk-version 24 --target-sdk-version 34 --version-code 2 --version-name 1.1.0 --rename-manifest-package com.ielts.vocabulary.practice -o "$out/raw.apk" "$out/resources.zip"
+aapt2 link -I "$jar" --manifest "$out/AndroidManifest.xml" --min-sdk-version 24 --target-sdk-version 34 --version-code 3 --version-name 1.2.0 --rename-manifest-package com.ielts.vocabulary.practice -o "$out/raw.apk" "$out/resources.zip"
 javac -parameters -encoding UTF-8 --release 8 -cp "$jar" -d "$out/classes" "$src/java/com/ielts/vocabulary/offline/MainActivity.java"
 java -cp "${R8_JAR:-$sdk/build-tools/34.0.0/lib/d8.jar}" com.android.tools.r8.D8 --min-api 24 --lib "$jar" --output "$out" "$out"/classes/com/ielts/vocabulary/offline/*.class
 python3 - "$out" <<'PY'
