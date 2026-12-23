@@ -56,11 +56,11 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.ielts.vocabulary.offline"
+        applicationId = "com.ielts.vocabulary.practice"
         minSdk = 24
-        targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        targetSdk = 34
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
     buildFeatures {
@@ -96,10 +96,4 @@ androidComponents {
             )
         }
     }
-}
-
-dependencies {
-    implementation("androidx.activity:activity-ktx:1.13.0")
-    implementation("androidx.core:core-ktx:1.18.0")
-    implementation("androidx.webkit:webkit:1.16.0")
 }

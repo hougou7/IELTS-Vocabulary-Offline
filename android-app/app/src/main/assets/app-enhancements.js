@@ -137,3 +137,15 @@
     initialize();
   }
 })();
+
+const trainingStyle = document.createElement("link");
+trainingStyle.rel = "stylesheet";
+trainingStyle.href = "train.css";
+document.head.appendChild(trainingStyle);
+function loadLocalScript(name, ready) {
+  const script = document.createElement("script");
+  script.src = name;
+  script.onload = ready;
+  document.body.appendChild(script);
+}
+loadLocalScript("fsrs.js", () => loadLocalScript("train.js", null));

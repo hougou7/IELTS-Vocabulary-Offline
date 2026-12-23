@@ -1,0 +1,39 @@
+body.training {overflow:hidden}
+#train, #train * {box-sizing:border-box}
+#train {position:fixed;inset:0;background:#f5f6f1;color:#182e2c;z-index:9000;overflow:auto;font:16px/1.55 system-ui,sans-serif}
+#train[hidden]{display:none}
+#train main {max-width:580px;margin:auto;padding:22px 18px 40px}
+#train button,#train select,#train input,#resume {font:inherit;min-height:46px;padding:10px 14px;border-radius:14px;background:white;color:#154940;border:1px solid #dde5df;max-width:100%}
+#train button,#resume {font-weight:600;cursor:pointer;touch-action:manipulation}
+#train button:active {transform:scale(.97)}
+#train .primary,#resume {background:#106453;color:white;border:0}
+#resume {position:fixed;bottom:18px;right:16px;z-index:190;box-shadow:0 5px 18px #152a2940}
+#train h1,#train h2,#train p{margin:0 0 12px;line-height:1.35}
+#train h1{font-size:30px;letter-spacing:-1px}
+#train small{display:block;font-size:13px;color:#54716c}
+#train .row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0}
+#train .panel{background:white;padding:20px;margin:16px 0;border-radius:22px;box-shadow:0 3px 14px #163e3408}
+#train .heroBox{background:linear-gradient(130deg,#103d37,#126653);color:white}
+#train .heroBox small{color:#c5e2d9}
+#train .heroBox button{background:#d6f69b;color:#173f35;border:0}
+#train .wide,#train input {width:100%;margin:6px 0}
+#train .row>*{min-width:0}
+#train .row button{flex:1;padding:10px 4px}
+#train progress{height:9px;width:100%;accent-color:#92ca77;margin:10px 0}
+#train strong{font-size:28px;display:block}
+#train .face{text-align:center;overflow-wrap:anywhere;padding:32px 12px}
+#train .face h1{font: bold 36px/1.25 Georgia,serif;margin:26px 0}
+#train .example{font:20px/1.5 Georgia,serif;text-align:left}
+#train .ratings{position:sticky;bottom:0;background:#f5f6f1;padding:8px 0}
+#train .ratings button{border:0;background:#d9ece3}
+#train .ratings button:first-child{background:#ffe2db;color:#883723}
+#train .ratings button:nth-child(2){background:#ffebc4;color:#734915}
+#train .ratings small{color:inherit;font-size:12px}
+#train .star{color:#a0560a}
+#train .item{text-align:left;overflow-wrap:anywhere}
+#train .item small{font-weight:400}
+#train .hint{color:#a03a24}
+#train .bars{height:100px;align-items:end}
+#train .bars span{flex:1;text-align:center;font-size:12px}
+#train .bars i{display:block;background:#35977e;border-radius:5px;margin:4px auto;width:65%}
+
