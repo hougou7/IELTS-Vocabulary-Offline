@@ -7,6 +7,7 @@ const at = new Date(2026, 11, 23, 17, 35);
 const legacy = JSON.parse(JSON.stringify(scheduler.next(newCard(at),at,3).card));
 require(base+"daily.js");
 require(base+"topics.js");
+require(base+"spelling.js");
 
 test("legacy learning step stays out until the next 04:00 without rewriting memory",()=>{
   const snapshot=JSON.stringify(legacy);
@@ -52,7 +53,7 @@ test("old data, daily completion, repeat rounds and extra words",()=>{
   let raw=JSON.stringify(original);
   const root={};
   const app={
-    Daily, Topics, BOOK_DATA:{entries,chapters:[{number:1,title:"Test"}]}, IeltsAndroid:{}, setInterval(){},
+    Daily, Topics, Spelling, BOOK_DATA:{entries,chapters:[{number:1,title:"Test"}]}, IeltsAndroid:{}, setInterval(){},
     localStorage:{getItem:()=>raw,setItem:(k,v)=>{assert.equal(k,"ielts-practice-1");raw=v}},
     document:{createElement:()=>({querySelector:()=>null}),body:{append(el){Object.assign(root,{el})},classList:{add(){}}},
       getElementById:()=>({pause(){}}),querySelectorAll:()=>[],addEventListener(){}},
@@ -85,9 +86,9 @@ test("old data, daily completion, repeat rounds and extra words",()=>{
   assert.match(root.el.innerHTML,/今日任务已完成/);
   assert.match(root.el.innerHTML,/顽固词 1/);
   click("extra");
-  for(let i=0;i<5;i++){click("flip");click("rate:3")}
+  click("flip");click("rate:3");
   const result=JSON.parse(raw);
-  assert.equal(result.days[Daily.key(now)].fresh,10);
+  assert.equal(result.days[Daily.key(now)].fresh,6);
   assert.equal(result.goal,5);
   assert.deepEqual(result.stars,original.stars);
   assert.deepEqual(result.cards.w0,JSON.parse(JSON.stringify(old)));

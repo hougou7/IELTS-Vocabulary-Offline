@@ -37,3 +37,27 @@ body.training {overflow:hidden}
 #train .bars span{flex:1;text-align:center;font-size:12px}
 #train .bars i{display:block;background:#35977e;border-radius:5px;margin:4px auto;width:65%}
 
+#train .cluster {padding:14px;margin:10px 0}
+#train .cluster h2 {font-size:19px}
+#train .cluster summary {color:#106453;font-weight:600;cursor:pointer}
+#train .cluster .item {padding:9px 0;border-bottom:1px solid #e3eee8}
+#train .cluster .item:last-child {border:0}
+#train .cluster .item b {display:block}
+#train .currentWord {color:#106453;background:#edf7ef}
+#train .cardModes {margin:6px 0;gap:4px}
+#train .cardModes button {font-size:14px;min-height:40px}
+#train .face {margin:10px 0;padding:16px 12px}
+#train .face h1 {margin:12px 0;font-size:32px}
+#train .face.typing h1 {font:600 22px/1.35 system-ui,sans-serif}
+#train .typing input {font-size:19px;border-color:#75ab9d}
+#train .diff {font:600 20px/1.7 monospace;white-space:pre-wrap}
+#train .diff mark {color:#9b3926;background:#ffe1d9;border-radius:3px}
+#train .diff s {color:#ad3424;background:#ffe6df}
+#train .diff ins {color:#12624e;background:#d5f1e6}
+#train .face.enterSpell {animation:enterSpell .24s ease-out}
+#train .face.enterRead {animation:enterRead .24s ease-out}
+#train .ratings .row {margin:2px 0}
+#train .ratings button.suggest {outline:2px solid #186052;outline-offset:1px}
+@keyframes enterSpell {from{opacity:.4;transform:translateX(42px)}}
+@keyframes enterRead {from{opacity:.4;transform:translateX(-42px)}}
+@media(prefers-reduced-motion:reduce){#train .face.enterRead,#train .face.enterSpell{animation:none}}

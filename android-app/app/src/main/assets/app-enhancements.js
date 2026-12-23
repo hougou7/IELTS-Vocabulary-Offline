@@ -148,4 +148,8 @@ function loadLocalScript(name, ready) {
   script.onload = ready;
   document.body.appendChild(script);
 }
-loadLocalScript("fsrs.js", () => loadLocalScript("daily.js", () => loadLocalScript("topics.js", () => loadLocalScript("train.js", null))));
+const modules=["fsrs", "daily", "groups", "topics", "spelling", "train"];
+function nextModule(){
+  if(modules.length) loadLocalScript(modules.shift()+".js",nextModule);
+}
+nextModule();

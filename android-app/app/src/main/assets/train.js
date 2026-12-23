@@ -65,13 +65,77 @@
     document.body.classList.remove("training");
   }
   const options=(items,value)=>items.map(([id,name])=>`<option value="${id}" ${id===value?"selected":""}>${esc(name)}</option>`).join("");
+  function groupStats(unit){
+    const learned=unit.words.filter(e=>db.cards[e.id]).length;
+    const known=unit.words.filter(e=>db.skills?.[e.id]?.known).length;
+    const typed=unit.words.filter(e=>db.skills?.[e.id]?.typed!=null);
+    const correct=typed.filter(e=>db.skills[e.id].typed).length;
+    const graded=unit.words.filter(e=>db.skills?.[e.id]?.known!=null).length;
+    return `已学 ${learned}/${unit.words.length}　回忆通过 ${known}/${graded||"—"}　拼对 ${correct}/${typed.length||"—"}`;
+  }
+  function groupWords(unit){
+    return unit.words.map(e=>{
+      const skill=db.skills?.[e.id] || {};
+      const status=value=>value==null?"—":value?"✓":"×";
+      return `<div class="item ${e===current?"currentWord":""}">
+        <b>${esc(e.headword)}</b>${esc(e.definition)}
+        <small>${db.cards[e.id]?"已学":"未学"}　回忆 ${status(skill.known)}　拼写 ${status(skill.typed)}</small></div>`;
+    }).join("");
+  }
+  function groupMap(number){
+    const a=planner.topic(Number(number),day());
+    show("groups",btn("map","‹ 专题计划")+`<h1>${esc(titleOf(a.number))}</h1>
+      <small>${a.chapterUnits.length} 组 · ${a.total} 词　按词群分配剩余新词</small>
+      <small>✓ 通过　× 待练　— 无记录。回忆和拼写显示最近一次结果。</small>`+
+      a.chapterUnits.map(u=>{
+        const d=a.assignments.get(u);
+        return `<section class="panel cluster" id="unit-${u.index}">
+          <small>${d?"第 "+d+" 天":"已学完"}　·　${u.words.length} 词</small>
+          <h2>${u.number}　${esc(u.title)}</h2>
+          <details><summary>${groupStats(u)}</summary>${groupWords(u)}</details>
+          ${row(btn("review:"+u.index,"整组回忆"),btn("challenge:"+u.index,"拼写挑战"))}
+        </section>`;
+      }).join(""));
+  }
+  let drill;
+  function beginDrill(index,spell){
+    const unit=planner.units[Number(index)];
+    drill={unit,spell,index:0,passed:0,results:[]};
+    start("drill",unit.words[0]);
+  }
+  function nextDrill(pass){
+    drill.results.push(pass);
+    if(pass) drill.passed++;
+    const {unit,spell}=drill;
+    if(++drill.index<unit.words.length) return start("drill",unit.words[drill.index]);
+    show("result",`<h1>${esc(unit.title)}</h1><section class="panel cluster">
+      <h2>${spell?"首拼正确":"回忆通过"} ${drill.passed} / ${unit.words.length}</h2>
+      <small>自由练习不改变复习计划</small>
+      ${unit.words.map((e,i)=>`<p class="item">${drill.results[i]?"✓":"×"} ${esc(e.headword)}　${esc(e.definition)}</p>`).join("")}</section>`+
+      btn("groups:"+unit.chapter,"返回词群","wide primary")+btn("home","今日背词","wide"));
+  }
+  function groupEnd(unit){
+    const q=planner.queue(Date.now(),today());
+    show("unitEnd",`<small>本组新词已学完</small><h1>${esc(unit.title)}</h1>
+      <section class="panel cluster"><small>${groupStats(unit)}</small>${groupWords(unit)}</section>`+
+      btn("start",q.retry?"开始巩固":q.fresh.length?"继续学习":"今日小结","wide primary")+
+      row(btn("challenge:"+unit.index,"本组拼写挑战"),btn("bookPage:"+unit.words[0].pdfPage,"查看原页"))+btn("home","返回首页","wide"));
+  }
+  function bookPage(page){
+    book();
+    document.getElementById("pageViewButton").click();
+    const input=document.getElementById("pageInput");
+    input.value=page;
+    input.dispatchEvent(new Event("change",{bubbles:true}));
+    window.scrollTo(0,0);
+  }
   function topicMap(){
     const total=Object.keys(db.cards).length;
     show("map",btn("home","‹ 今日背词")+`<h1>专题计划</h1>
       <section class="panel">
         <h2>全书 · ${total} / ${entries.length}</h2>
         <progress max="${entries.length}" value="${total}"></progress>
-        <small>每天按剩余新词和剩余天数分配。只在学了新词的日子计一天。点选专题可切换学习顺序。</small>
+        <small>每天按照完整词群均衡分配。只在学了新词的日子计一天。点选专题可切换学习顺序。</small>
       </section>`+chapters.map(c=>{
         const a=planner.topic(c.number,day());
         const active=db.focus===a.number && db.schedule==="topics";
@@ -79,6 +143,7 @@
           <h2>${String(a.number).padStart(2,"0")}　${esc(c.title)}</h2>
           <small>${a.learned} / ${a.total} 词　·　${!a.left.length?"新词已学完":a.learned||active?"第 "+a.day+" / "+a.length+" 天":"未开始"}</small>
           <progress value="${a.learned}" max="${a.total}"></progress>
+          ${btn("groups:"+a.number,"查看 "+a.chapterUnits.length+" 个词群","wide")}
           ${a.left.length?row(lengthSelect(a),btn("choose:"+a.number,active?"继续本专题":"选择专题",active?"primary":"")):""}
         </section>`;
       }).join(""));
@@ -93,6 +158,7 @@
     return `<section class="panel"><h2>今日小结</h2>
       <p>新学 ${t.fresh}　复习 ${t.reviews}　共练习 ${total+l.repeats} 次</p>
       <small>首次掌握 ${pct(total-weak)}　·　${q.count?"当前":"最终"}掌握 ${pct(total-q.count-l.paused.length)}</small>
+      <small>回忆通过 ${t.recallPassed||0}/${t.recallTotal||"—"}　·　拼写及听写 ${t.correct}/${t.attempts||"—"}</small>
       <small>巩固 ${l.round} 轮　·　顽固词 ${stuck}　·　留到明天 ${l.paused.length}</small>
       ${stuck?btn("stuck","查看顽固词","wide"):""}
     </section>`;
@@ -103,7 +169,7 @@
     const {due,fresh,active:a,fixed}=q;
     const forecast=Daily.forecast(db.cards,now);
     const complete=!due.length && !fresh.length && !q.count;
-    const extra=Math.min(5,q.pool.length);
+    const extra=q.extraSize;
     const metric=(a,b)=>`<div><strong>${a}</strong><small>${b}</small></div>`;
     const label=q.retry?"第 "+q.round+" 轮巩固":due.length?"复习到期词":q.done?"继续学习":"学习新词";
     const progress=fixed?(db.chapter?titleOf(db.chapter):"固定词量"):titleOf(a.number);
@@ -120,7 +186,7 @@
       </section>
       ${row(btn("map","专题计划"),btn("list","★ 生词本 "+stars().length),btn("book","查词与原书"))}
       ${complete && q.next?btn("choose:"+q.next.number,"提前学习 · "+esc(q.next.title),"wide primary"):""}
-      ${complete && extra?btn("extra","额外学 "+extra+" 个新词","wide"):""}
+      ${complete && extra?btn("extra","再学一组 · "+extra+" 词","wide"):""}
       ${t.fresh+t.reviews?summary(t,q):""}
       <section class="panel">
         ${row("学习安排",`<select id="schedule" aria-label="学习安排">${options([["topics","按专题"],["fixed","固定每日词量"]],db.schedule)}</select>`)}
@@ -128,6 +194,8 @@
         row("新词范围",`<select aria-label="新词范围" id="chapter">${options([[0,"全书顺序"],...chapters.map(c=>[c.number,c.number+" · "+c.title])],db.chapter)}</select>`):
         row("本专题计划",lengthSelect(a))}
         ${row(...[["read","看词回忆"],["spell","看义拼写"],["listen","听写"]].map(([id,name])=>btn(id,name,id===db.mode?"primary":"")))}
+        ${row("学完一组",btn("pause",db.pauseGroups?"查看小结":"自动继续"))}
+        <small>新词按整组分配，固定词量也会学到组末。</small>
         ${row("复习策略",`<select aria-label="复习策略" id="plan">${options([["sprint","冲刺"],["standard","标准"],["long","长期"]],db.plan)}</select>`)}
         <small>每天 04:00 更新。忘记或困难的词在本轮结束后再练，明天再复习。每词每天只更新一次 FSRS。</small>
       </section>
@@ -160,73 +228,163 @@
     sound.src=src;
     sound.play().catch(err=>{if(err.name!=="AbortError") root.querySelector("#notice").textContent="播放失败，请重试"});
   }
+  let view, initial, readOpen, typedOpen, hints, first, failed, missedBoth;
+  const {normalize,align,direction}=Spelling;
+  const interval=days=>days===1?"明天":days+" 天后";
   function start(kind="daily", item){
     sessionType=kind;
     if(kind==="daily"){
-      const q=planner.queue(Date.now(),today());
-      current=q.retry || q.due[0] || q.fresh[0];
+      const t=today(),q=planner.queue(Date.now(),t);
+      current=q.due[0] || q.fresh[0];
       if(q.retry) {
+        if(planner.begin(t)) save();
+        current=byId.get(t.loop.pending[0]);
         sessionType="repeat";
-        round=q.round;
+        round=t.loop.round;
       }
     } else current=item;
     if(!current) return home();
-    shownDay=day();
+    const reason=today().targets?.[current.id];
+    const retryReason=sessionType==="repeat"?reason:null;
+    missedBoth=retryReason==="both";
+    initial=sessionType==="drill"?(drill.spell?"spell":"read"):
+      missedBoth?"read":retryReason || db.mode;
+    view=initial;
     answer="";
-    revealed=false;
+    failed=readOpen=typedOpen=false;
+    first=null;
+    hints=0;
     card();
-    if(db.mode==="listen") play(current.audioWord);
+    if(view==="listen") play(current.audioWord);
   }
-  const normalize=s=>s.trim().toLowerCase().replace(/\s+/g," ").replace(/[’‘]/g,"'");
-  const interval=days=>days===1?"明天":days+" 天后";
-  function card(){
-    const e=current, old=db.cards[e.id], typing=db.mode!=="read";
-    const repeat=sessionType==="repeat";
-    const selfTest=sessionType==="list" || sessionType==="stuck";
-    const stubborn=repeat && planner.loop(today()).misses[e.id]>=3;
-    const label=selfTest?"自由自测":repeat?"第 "+round+" 轮巩固":old?"到期复习":"学习新词";
-    const correct=normalize(answer)===normalize(e.headword);
-    const title=revealed||!typing?esc(e.headword):db.mode==="spell"?esc(e.definition):"听音写词";
+  function rememberInput(){
+    const field=root.querySelector("#guess");
+    if(field) answer=field.value;
+  }
+  function switchView(next){
+    if(view===next || view==="listen" || sessionType==="drill" && drill.spell) return;
+    rememberInput();
+    view=next;
+    card(true);
+  }
+  function check(showAnswer=false){
+    if(view==="read") readOpen=true;
+    else{
+      rememberInput();
+      const right=!showAnswer && normalize(answer)===normalize(current.headword);
+      if(first===null) first=right && !hints;
+      if(!right || hints) failed=true;
+      typedOpen=true;
+    }
+    card();
+  }
+  function feedback(){
+    if(!answer.trim()) return "<p>已查看答案</p>";
+    const edits=align(answer,current.headword);
+    if(edits.every(e=>e.kind==="ok")) return "<p>拼写正确 ✓</p>";
+    const chars=edits.map(e=>{
+      if(e.kind==="ok") return esc(e.x);
+      if(e.kind==="extra") return "<s>"+esc(e.x)+"</s>";
+      if(e.kind==="missing") return "<ins>"+esc(e.y)+"</ins>";
+      return "<mark>"+esc(e.x)+"</mark>";
+    }).join("");
+    return `<div class="diff">${chars}</div><small>红底为错字，删除线为多写，下划线为漏写</small>`;
+  }
+  function card(animate=false){
+    const e=current,old=db.cards[e.id],typing=view!=="read",unit=planner.unitOf(e);
+    const repeat=sessionType==="repeat", free=["list","stuck"].includes(sessionType);
+    const challenge=sessionType==="drill", stubborn=repeat && planner.loop(today()).misses[e.id]>=3;
+    revealed=typing?typedOpen:readOpen;
+    const label=challenge?"本组练习 "+(drill.index+1)+"/"+unit.words.length:free?"自由自测":
+      repeat?"第 "+round+" 轮巩固":old?"到期复习":"学习新词";
+    const title=revealed||!typing?esc(e.headword):view==="spell"?esc(e.definition):"听音写词";
+    const groupLabel=`词群 ${unit.number} · ${esc(unit.title)}　${unit.words.indexOf(e)+1}/${unit.words.length}`;
     let body=`<h1>${title}</h1>${btn("word","▶ 单词")}`;
     if(revealed){
       const now=new Date();
       if(sessionType==="daily") preview=Daily.choices(old,db.plan,now);
-      body+=`<p class="hint">${typing?(correct?"拼写正确":answer?"你的拼写　"+esc(answer):"未填写"):""}</p>
-        <h2>${esc(e.definition)}</h2>
-        <p class="example">${esc(e.example)}</p>
+      if(typing) body+=feedback()+btn("again","重新拼写");
+      body+=`<h2>${esc(e.definition)}</h2><p class="example">${esc(e.example)}</p>
         ${e.audioExample?btn("example","▶ 例句"):""}
         <details ${stubborn?"open":""}><summary>查看原书词条</summary><img width="100%" src="${e.cardImage}" alt="原书词条"></details>`;
-    } else if(typing) body+='<input id="guess" placeholder="输入英文，按回车核对" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">';
-    show("card",row(btn(selfTest?sessionType:"home","‹ 返回"),btn("star",db.stars[e.id]?"★ 已收藏":"☆ 收藏","star"))+
-      `<small>${label}　/　第 ${e.chapter} 章 · ${esc(e.chapterTitle)}</small>
-      ${stubborn?`<p class="hint">顽固词 · 已有 ${planner.loop(today()).misses[e.id]} 次未通过</p>`:""}
-      <section class="panel face">${body}<small id="notice"></small></section>`+
-      (!revealed?btn("flip",typing?"核对答案":"查看释义","wide primary"):selfTest?btn(sessionType,"返回列表","wide"):
-      '<div class="ratings">'+row(...["忘记","困难","记得","轻松"].map((name,i)=>{
+    } else if(typing) {
+      const mask=Array.from(e.headword).map((ch,i)=>i<hints||ch===" "?esc(ch):"_").join(" ");
+      body+=`<input id="guess" lang="en" inputmode="text" enterkeyhint="done" maxlength="128"
+        placeholder="输入英文，回车核对" aria-label="拼写答案" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+        ${hints?`<p class="diff">${mask}</p>`:""}
+        ${row(btn("hint","提示"+(hints?" · "+hints:"")),btn("answer","显示答案"))}`;
+    }
+    const back=free?sessionType:challenge?"groups:"+unit.chapter:"home";
+    const modes=view==="listen" || challenge&&drill.spell?"":`<div class="row cardModes">
+      ${btn("read",typing?"右滑回忆":"看词回忆",typing?"":"primary")}
+      ${btn("spell",typing?"拼写练习":"左滑拼写",typing?"primary":"")}</div>`;
+    let bottom="";
+    if(!revealed) bottom=btn("flip",typing?"核对答案":"查看释义","wide primary");
+    else if(free) bottom=btn(sessionType,"返回列表","wide");
+    else if(challenge) bottom=drill.spell?btn("nextSpell","继续 →","wide primary"):
+      row(btn("unknown","还不会"),btn("known","记得","primary"));
+    else if(missedBoth && !typing && first===null) bottom=btn("spell","下一步 · 拼写","wide primary");
+    else {
+      const suggest=first===null?0:failed?2:3;
+      const prompt=suggest?(failed?"本次有错误或使用了提示，建议选「困难」":"首拼正确，建议选「记得」"):"";
+      bottom='<div class="ratings">'+(prompt?"<small>"+prompt+"</small>":"")+row(...["忘记","困难","记得","轻松"].map((name,i)=>{
         const hint=i<2?"下一轮":repeat?"本次通过":interval(preview[i].scheduled_days);
-        return btn("rate:"+(i+1),name+"<small>"+hint+"</small>");
-      }))+"<small>"+(repeat?"仅巩固，明天仍会复习。":"忘记或困难的词将在本轮结束后再练，明天复习。")+"</div>")+
-      (stubborn?btn("defer","暂停这个词，明天继续","wide"):""));
+        return btn("rate:"+(i+1),name+"<small>"+hint+"</small>",suggest===i+1?"suggest":"");
+      }))+"<small>"+(repeat?"巩固不改变长期复习日期。":"忘记或困难的词将在本轮结束后再练，明天复习。")+"</div>";
+    }
+    const showGroup=!typing || revealed;
+    show("card",row(btn(back,"‹ 返回"),btn("star",db.stars[e.id]?"★ 已收藏":"☆ 收藏","star"))+
+      `<small>${label}　/　第 ${e.chapter} 章 · ${esc(e.chapterTitle)}</small>
+      ${modes}
+      ${showGroup?`<details class="cluster"><summary>${groupLabel} ▾</summary>${groupWords(unit)}</details>`:""}
+      ${stubborn?`<p class="hint">顽固词 · 已有 ${planner.loop(today()).misses[e.id]} 次未通过</p>`:""}
+      <section class="panel face ${typing?"typing":""} ${animate?(typing?"enterSpell":"enterRead"):""}">${body}<small id="notice"></small></section>`+
+      bottom+(stubborn?btn("defer","暂停这个词，明天继续","wide"):""));
+    const field=root.querySelector("#guess");
+    if(field){
+      field.value=answer;
+      field.focus();
+      field.setSelectionRange(answer.length,answer.length);
+    }
   }
   function rate(grade){
     if(!revealed || !current || !["daily","repeat"].includes(sessionType)) return;
     if(shownDay!==day()) return home();
-    const t=today(), repeat=sessionType==="repeat";
-    if(!repeat && db.cards[current.id] && Daily.dueAt(db.cards[current.id])>Date.now()) return home();
-    if(!repeat && db.mode!=="read"){
-      t.attempts++;
-      if(normalize(answer)===normalize(current.headword)) t.correct++;
+    const t=today(), repeat=sessionType==="repeat", id=current.id, old=db.cards[id];
+    if(!repeat && old && Daily.dueAt(old)>Date.now()) return home();
+    const unit=planner.unitOf(current);
+    if(!db.skills) db.skills={};
+    const skill=db.skills[id] || (db.skills[id]={});
+    if(readOpen){
+      skill.known=grade>2;
+      if(!repeat) {
+        t.recallTotal=(t.recallTotal||0)+1;
+        t.recallPassed=(t.recallPassed||0)+Number(skill.known);
+      }
     }
-    planner.score(t,current,Number(grade),repeat,repeat?null:preview[Number(grade)-1],new Date());
+    if(first!==null){
+      skill.typed=first;
+      skill.hints=(skill.hints||0)+hints;
+      if(!repeat){
+        t.attempts++;
+        if(first) t.correct++;
+      }
+    }
+    if(!t.targets) t.targets={};
+    if(grade<=2){
+      t.targets[id]=first===null?"read":view==="listen"?"listen":grade===1 && readOpen?"both":"spell";
+    }else delete t.targets[id];
+    planner.score(t,current,grade,repeat,repeat?null:preview[grade-1],new Date());
     db.days[day()]=t;
     save();
+    if(!old && db.pauseGroups && unit.words.every(e=>db.cards[e.id])) return groupEnd(unit);
     start();
   }
   function extra(){
     const t=today(), q=planner.queue(Date.now(),t);
     const slot=q.fixed?"fixed":q.active.number;
     if(!t.extra) t.extra={};
-    t.extra[slot]=Math.max(0,q.done-q.goal)+Math.min(5,q.pool.length);
+    t.extra[slot]=Math.max(0,q.done-q.baseGoal)+q.extraSize;
     db.days[day()]=t;
     save();
     start();
@@ -246,19 +404,43 @@
   const actions={home, list:()=>list(), stuck:()=>list(true), map:topicMap, book, export:exportAnki, start:()=>start(),
     choose:id=>{db.focus=Number(id);db.schedule="topics";save();home()},
     defer:()=>{planner.defer(today(),current.id);save();start()},
-    extra, inspect:id=>start("stuck",byId.get(id)),
-    open:id=>start("list",byId.get(id)), word:()=>play(current.audioWord),
-    example:()=>play(current.audioExample), rate,
+    extra, inspect:id=>start("stuck",byId.get(id)), open:id=>start("list",byId.get(id)),
+    word:()=>play(current.audioWord), example:()=>play(current.audioExample), rate:n=>rate(Number(n)),
     star:()=>{toggle(current.id);root.querySelector('[data-act="star"]').textContent=db.stars[current.id]?"★ 已收藏":"☆ 收藏"},
-    flip:()=>{answer=root.querySelector("#guess")?.value||"";revealed=true;card()}
+    flip:()=>check(),answer:()=>check(true),
+    hint:()=>{rememberInput(); hints=Math.min(hints+1,current.headword.length);card()},
+    again:()=>{answer="";typedOpen=false;card()},
+    groups:groupMap, review:i=>beginDrill(i,false),challenge:i=>beginDrill(i,true),
+    nextSpell:()=>nextDrill(first), known:()=>nextDrill(true),unknown:()=>nextDrill(false),bookPage,
+    pause:()=>{db.pauseGroups=!db.pauseGroups;save();home()}
+  };
+  let touch=null;
+  root.ontouchstart=event=>{
+    touch=null;
+    if(screen!=="card" || event.touches.length!==1 || event.target.closest("input,details,select,.ratings")) return;
+    const {clientX:x,clientY:y}=event.touches[0];
+    if(x>26 && x<window.innerWidth-26) touch={x,y};
+  };
+  root.ontouchcancel=()=>{touch=null};
+  root.ontouchend=event=>{
+    const start=touch;
+    touch=null;
+    if(!start || screen!=="card" || event.touches.length || !event.changedTouches.length) return;
+    const end=event.changedTouches[0];
+    const move=direction(end.clientX-start.x,end.clientY-start.y);
+    if(!move) return;
+    if(event.cancelable) event.preventDefault();
+    switchView(move<0?"spell":"read");
   };
   root.onclick=event=>{
     const button=event.target.closest("[data-act]");
     if(!button)return;
     if(shownDay!==day())return home();
     const [action,arg]=button.dataset.act.split(":");
-    if(["read","spell","listen"].includes(action)){db.mode=action;save();home()}
-    else actions[action](arg);
+    if(["read","spell","listen"].includes(action)){
+      if(screen==="card") switchView(action);
+      else {db.mode=action;save();home()}
+    } else actions[action](arg);
   };
   root.onchange=event=>{
     const {id,value,dataset}=event.target;
@@ -294,6 +476,9 @@
   api.handleBack=()=>{
     if(root.hidden) return back() || (home(),true);
     if(screen==="home")return false;
+    if(screen==="card" && view==="spell" && initial==="read"){switchView("read");return true}
+    if(screen==="groups"){topicMap();return true}
+    if(screen==="card" && sessionType==="drill"){groupMap(drill.unit.chapter);return true}
     if(screen==="card" && ["stuck","list"].includes(sessionType))list(sessionType==="stuck");else home();
     return true;
   };
