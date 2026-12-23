@@ -53,6 +53,19 @@ public class MainActivity extends Activity {
     }
 
     public class Exporter {
+        // WebView can defer localStorage writes beyond process shutdown.
+        // This bridge runs on the WebView bridge thread, not the UI thread.
+        @JavascriptInterface public String readProgress() {
+            return getSharedPreferences("study", MODE_PRIVATE).getString("progress", "");
+        }
+
+        @JavascriptInterface public boolean saveProgress(String json) {
+            if (json == null || json.length() > 4000000) return false;
+            return getSharedPreferences("study", MODE_PRIVATE).edit()
+                .putString("progress", json).commit();
+        }
+
+
         @JavascriptInterface public void exportWords(String text) {
             if (text == null || text.length() > 4000000) return;
             runOnUiThread(() -> {

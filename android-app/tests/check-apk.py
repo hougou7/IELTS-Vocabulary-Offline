@@ -11,7 +11,7 @@ with zipfile.ZipFile(apk) as archive:
     entries = book["entries"]
     assert len(book["chapters"]) == 22
     assert len({e["id"] for e in entries}) == len(entries) == 3670
-    paths = {"daily.js", "train.js", "train.css", "app-enhancements.js", "fsrs.js"}
+    paths = {"topics.js", "daily.js", "train.js", "train.css", "app-enhancements.js", "fsrs.js"}
     paths.update("pages/page-%03d.jpg" % n for n in range(1, 338))
     for e in entries:
         assert e["audioWord"] and e["definition"]

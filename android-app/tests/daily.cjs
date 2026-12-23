@@ -6,6 +6,7 @@ require(base+"fsrs.js");
 const at = new Date(2026, 11, 23, 17, 35);
 const legacy = JSON.parse(JSON.stringify(scheduler.next(newCard(at),at,3).card));
 require(base+"daily.js");
+require(base+"topics.js");
 
 test("legacy learning step stays out until the next 04:00 without rewriting memory",()=>{
   const snapshot=JSON.stringify(legacy);
@@ -35,7 +36,7 @@ test("FSRS subsequent intervals and 4am boundary through DST and year change",()
   }
 });
 
-test("old data, daily completion, optional practice and extra words",()=>{
+test("old data, daily completion, repeat rounds and extra words",()=>{
   const vm = require("node:vm");
   const fs = require("node:fs");
   const now = new Date();
@@ -46,12 +47,12 @@ test("old data, daily completion, optional practice and extra words",()=>{
   old.scheduled_days=0;
   old.due=new Date(+now+600000);
   old.state=1;
-  const original = {goal:5,chapter:0,mode:"read",cards:{w0:old},stars:{w0:true},
+  const original = {schedule:"fixed",goal:5,chapter:0,mode:"read",cards:{w0:old},stars:{w0:true},
     days:{[Daily.key(now)]:{fresh:1,reviews:0,correct:0,attempts:0}}};
   let raw=JSON.stringify(original);
   const root={};
   const app={
-    Daily, BOOK_DATA:{entries,chapters:[]}, IeltsAndroid:{}, setInterval(){},
+    Daily, Topics, BOOK_DATA:{entries,chapters:[{number:1,title:"Test"}]}, IeltsAndroid:{}, setInterval(){},
     localStorage:{getItem:()=>raw,setItem:(k,v)=>{assert.equal(k,"ielts-practice-1");raw=v}},
     document:{createElement:()=>({querySelector:()=>null}),body:{append(el){Object.assign(root,{el})},classList:{add(){}}},
       getElementById:()=>({pause(){}}),querySelectorAll:()=>[],addEventListener(){}},
@@ -71,15 +72,18 @@ test("old data, daily completion, optional practice and extra words",()=>{
     assert(!root.el.innerHTML.includes("分钟"));
     click("rate:"+rating);
   }
-  assert.match(root.el.innerHTML,/今日任务已完成/);
-  const after=raw;
-  click("reinforce");
-  for(const i of [1,2]){
+  const before=JSON.parse(raw);
+  for(const i of [1,2,1,1]){
     assert(root.el.innerHTML.includes("word"+i));
     click("flip");
-    click("advance");
+    if(i===1 && JSON.parse(raw).days[Daily.key(now)].loop.misses.w1<3) click("rate:2");
+    else click("rate:3");
   }
-  assert.equal(raw,after);
+  const after=JSON.parse(raw);
+  assert.deepEqual(before.cards,after.cards);
+  assert.equal(after.days[Daily.key(now)].loop.repeats,4);
+  assert.match(root.el.innerHTML,/今日任务已完成/);
+  assert.match(root.el.innerHTML,/顽固词 1/);
   click("extra");
   for(let i=0;i<5;i++){click("flip");click("rate:3")}
   const result=JSON.parse(raw);
@@ -88,4 +92,62 @@ test("old data, daily completion, optional practice and extra words",()=>{
   assert.deepEqual(result.stars,original.stars);
   assert.deepEqual(result.cards.w0,JSON.parse(JSON.stringify(old)));
   assert.match(root.el.innerHTML,/今日任务已完成/);
+});
+
+function fixture(size=167) {
+  const entries=Array.from({length:size+6},(_,i)=>({chapter:i<size?1:2,id:"word"+i}));
+  const chapters=[{number:1},{number:2}];
+  const db={goal:20,days:{},cards:{}};
+  const create=()=>Topics.create(db,entries,chapters);
+  const planner=create();
+  const day=n=>new Date(2026,11,23+n,16);
+  const log=n=>db.days[Daily.key(day(n))] ||= {fresh:0,reviews:0};
+  function learn(index,n,g=3) {
+    const e=entries[index],now=day(n);
+    planner.score(log(n),e,g,false,Daily.choices(db.cards[e.id],"standard",now)[g-1],now);
+  }
+  return {planner,db,entries,chapters,day,log,learn};
+}
+
+test("quota recalculates after partial/extra days, skips inactivity and advances chapters",()=>{
+  const {planner,db,day,log,learn}=fixture();
+  const q=n=>planner.queue(day(n),log(n));
+  assert.equal(q(0).fresh.length,56);
+  for(let i=0;i<40;i++) learn(i,0);
+  assert.equal(q(0).fresh.length,16);
+  assert.equal(q(3).fresh.length,64);
+  assert.equal(q(3).fresh[0].id,"word40");
+  assert.equal(q(3).active.day,2);
+  for(let i=40;i<110;i++)learn(i,3);
+  assert.equal(q(4).fresh.length,57);
+  for(let i=110;i<167;i++)learn(i,4);
+  assert.equal(q(4).next.number,2);
+  db.lengths[2]=2;
+  assert.equal(q(5).fresh.length,3);
+  assert.equal(q(5).active.number,2);
+});
+
+test("resume mid-round; postpone a stubborn word until next day without another FSRS score",()=>{
+  const {planner,entries,chapters,db,log,day,learn}=fixture(3);
+  learn(0,0,2);learn(1,0,1);
+  const t=log(0);
+  planner.score(t,entries[0],2,true,null,day(0));
+  const copy=JSON.parse(JSON.stringify(db));
+  const resumed=Topics.create(copy,entries,chapters);
+  const today=copy.days[Daily.key(day(0))];
+  const queue=()=>resumed.queue(day(0),today);
+  assert.equal(queue().retry.id,entries[1].id);
+  resumed.score(today,entries[1],3,true,null,day(0));
+  assert.equal(queue().round,2);
+  resumed.score(today,entries[0],1,true,null,day(0));
+  assert.equal(queue().round,3);
+  resumed.defer(today,entries[0].id);
+  assert.equal(queue().count,0);
+  assert.deepEqual(today.loop.paused,["word0"]);
+  assert.equal(copy.cards.word0.reps,1);
+  assert.equal(resumed.queue(day(1),log(1)).due.length,2);
+  const old=copy.cards.word0;
+  resumed.score(log(1),entries[0],2,false,Daily.choices(old,"standard",day(1))[1],day(1));
+  assert.equal(copy.cards.word0.reps,2);
+  assert.equal(Daily.dueAt(copy.cards.word0),+Daily.boundary(day(2)));
 });
